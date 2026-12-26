@@ -31,6 +31,7 @@ Uma extensão poderosa para Chrome que monitora lives do YouTube em tempo real e
 - **Ranking Dinâmico**: Cria um ranking ao vivo dos top 10 assuntos mais mencionados
 - **Interface Flutuante**: Widget discreto que fica fixo na tela durante a análise
 - **Estatísticas Detalhadas**: Mostra número de comentários analisados e tópicos identificados
+- **Exportar CSV**: Baixa o ranking em um arquivo CSV, pronto para abrir em uma planilha
 - **Multi-linguagem**: Suporta análise em português e inglês
 - **Controles Intuitivos**: Popup com controles para gerenciar a extensão
 
@@ -71,6 +72,7 @@ A extensão estará disponível na Chrome Web Store em breve.
 - **Botão ●/○**: Minimiza/maximiza o widget
 - **Popup da Extensão**: Clique no ícone da extensão para ver estatísticas detalhadas
 - **"Limpar Dados"**: Reset todas as estatísticas da sessão atual
+- **"Baixar CSV"**: Salva o ranking atual em um arquivo CSV
 - **"Mostrar Widget"**: Alterna a visibilidade do widget na página
 
 ## 🧠 Como Funciona a Análise
@@ -158,7 +160,7 @@ Para desenvolvedores, abra o DevTools (F12) e verifique o console para logs da e
 ## 🚀 Próximas Funcionalidades
 
 ### Em Desenvolvimento:
-- **Exportar Dados**: Salvar relatórios da análise em JSON/CSV
+- **Exportar em JSON**: Salvar relatórios da análise em JSON
 - **Filtros Avançados**: Filtrar por tipos de comentários ou usuários
 - **Análise de Sentimento**: Identificar comentários positivos/negativos
 - **Histórico de Sessions**: Salvar análises de lives anteriores

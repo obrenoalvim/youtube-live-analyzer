@@ -31,6 +31,7 @@ A Chrome extension that monitors YouTube live streams in real time and builds a 
 - **Dynamic ranking**: builds a live top-10 ranking of the most-mentioned topics
 - **Floating interface**: a discreet widget stays fixed on screen during analysis
 - **Detailed stats**: shows the number of comments analyzed and topics identified
+- **CSV export**: download the ranking as a CSV file, ready to open in a spreadsheet
 - **Multi-language**: supports analysis in Portuguese and English
 - **Intuitive controls**: popup with controls to manage the extension
 
@@ -71,6 +72,7 @@ The extension will be available on the Chrome Web Store soon.
 - **●/○ button**: minimize/maximize the widget
 - **Extension popup**: click the extension icon to see detailed stats
 - **"Clear Data"**: resets all stats for the current session
+- **"Download CSV"**: saves the current ranking as a CSV file
 - **"Show Widget"**: toggles the widget's visibility on the page
 
 ## 🧠 How the analysis works
@@ -158,7 +160,7 @@ For developers, open DevTools (F12) and check the console for the extension's lo
 ## 🚀 Upcoming features
 
 ### In development:
-- **Data export**: save analysis reports as JSON/CSV
+- **JSON export**: save analysis reports as JSON
 - **Advanced filters**: filter by comment type or user
 - **Sentiment analysis**: identify positive/negative comments
 - **Session history**: save analyses from previous live streams

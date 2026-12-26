@@ -17,7 +17,7 @@
       <div class="status-section">
         <div class="status-indicator" id="status-indicator">
           <div class="status-dot"></div>
-          <span id="status-text">Verificando...</span>
+          <span id="status-text" role="status">Verificando...</span>
         </div>
       </div>
       
@@ -37,11 +37,14 @@
       </div>
       
       <div class="controls-section">
-        <button id="toggle-widget" class="control-btn primary">
-          <span class="btn-text">Mostrar Widget</span>
+        <button id="toggle-widget" class="control-btn primary" disabled>
+          <span class="btn-text">Mostrar widget</span>
         </button>
         <button id="clear-data" class="control-btn secondary">
           <span class="btn-text">Limpar Dados</span>
+        </button>
+        <button id="export-csv" class="control-btn secondary full" disabled>
+          <span class="btn-text">Baixar CSV</span>
         </button>
       </div>
       
@@ -62,6 +65,7 @@
     </footer>
   </div>
   
+  <script src="popup-lib.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

@@ -149,6 +149,7 @@ body {
 
 .controls-section {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 18px;
 }
@@ -194,6 +195,17 @@ body {
 
 .control-btn.secondary:hover {
   background: var(--surface-hover);
+}
+
+.control-btn.full {
+  flex-basis: 100%;
+}
+
+.control-btn:disabled,
+.control-btn:disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
 }
 
 .top-topics-section h3 {
