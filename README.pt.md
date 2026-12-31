@@ -17,6 +17,8 @@ Um widget flutuante mostra o top 10 de tópicos, palavras-chave, bigramas, trigr
 
 [Funcionalidades](#-funcionalidades) · [Instalação](#-instalação) · [Como usar](#-como-usar) · [Privacidade](#-privacidade-e-segurança) · [Perguntas frequentes](#perguntas-frequentes)
 
+<img src=".github/social-preview.png" alt="youtube-live-analyzer: See what a live chat is talking about." width="860">
+
 </div>
 
 ---

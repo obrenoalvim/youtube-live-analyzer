@@ -17,6 +17,8 @@ A floating widget shows the top 10 topics, keywords, bigrams, trigrams, hashtags
 
 [Features](#-features) · [Installation](#-installation) · [How to use](#-how-to-use) · [Privacy](#-privacy-and-security) · [FAQ](#faq)
 
+<img src=".github/social-preview.png" alt="youtube-live-analyzer: See what a live chat is talking about." width="860">
+
 </div>
 
 ---
