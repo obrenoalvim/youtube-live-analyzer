@@ -32,7 +32,15 @@ export default tseslint.config(
       globals: {
         ...globals.browser,
         ...globals.webextensions,
+        PopupLib: 'readonly',
       },
+    },
+  },
+  {
+    files: ['popup-lib.js'],
+    languageOptions: {
+      ecmaVersion: 2020,
+      sourceType: 'script',
     },
   },
   {

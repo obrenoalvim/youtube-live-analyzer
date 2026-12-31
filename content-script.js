@@ -2,11 +2,16 @@ class YouTubeLiveAnalyzer {
   constructor() {
     this.isLive = false;
     this.commentHistory = new Set();
+    this.commentCount = 0;
+    this.maxCommentHistory = 5000;
     this.topicCounts = new Map();
+    this.maxTopics = 20000;
     this.observer = null;
-    this.updateInterval = null;
+    this.container = null;
+    this.pageKey = this.getPageKey();
+    this.readyAt = 0;
     this.isAnalyzing = false;
-    this.startTime = Date.now();
+    this.startTime = null;
     this.hiddenByUser = false;
 
     const baseStopWords = [
@@ -342,37 +347,28 @@ class YouTubeLiveAnalyzer {
         }
         this.hiddenByUser = Boolean(res?.liveAnalyzerHidden);
         this.createAnalyzerUI();
-        this.checkIfLive();
+        this.watchPage();
       });
     } catch {
       this.hiddenByUser = false;
       this.createAnalyzerUI();
-      this.checkIfLive();
+      this.watchPage();
     }
-
-    let currentUrl = window.location.href;
-    const onUrlChange = () => {
-      if (window.location.href === currentUrl) return;
-      currentUrl = window.location.href;
-      console.log('📍 URL mudou para:', currentUrl);
-      setTimeout(() => this.checkIfLive(), 1000);
-    };
-
-    // YouTube dispara este evento em toda navegação SPA (sem custo de observar o DOM inteiro)
-    window.addEventListener('yt-navigate-finish', onUrlChange);
-    window.addEventListener('popstate', onUrlChange);
 
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       if (request.action === 'getStatus') {
+        const widget = document.getElementById('live-analyzer-widget');
         sendResponse({
           isLive: this.isLive,
           isAnalyzing: this.isAnalyzing,
-          commentCount: this.commentHistory.size,
+          commentCount: this.commentCount,
           topicCount: this.topicCounts.size,
-          topTopics: Array.from(this.topicCounts.entries())
-            .sort((a, b) => b[1] - a[1])
-            .slice(0, 10),
+          startTime: this.startTime,
+          topTopics: this.rankedTopics(),
+          widgetVisible: Boolean(widget) && widget.style.display !== 'none',
         });
+      } else if (request.action === 'getExport') {
+        sendResponse({ topics: this.rankedTopics(Infinity) });
       } else if (request.action === 'toggleWidget') {
         this.toggleWidget();
         sendResponse({ success: true });
@@ -383,43 +379,39 @@ class YouTubeLiveAnalyzer {
     });
   }
 
-  checkIfLive() {
-    const isWatchPage = window.location.pathname === '/watch';
+  getPageKey() {
+    const { pathname, search } = window.location;
+    return `${pathname}?${new URLSearchParams(search).get('v') ?? ''}`;
+  }
 
-    if (isWatchPage) {
-      console.log('📺 Página de vídeo detectada, verificando se é live...');
+  watchPage() {
+    this.checkPage();
+    setInterval(() => this.checkPage(), 2000);
+  }
 
-      setTimeout(() => {
-        const liveIndicators = [
-          document.querySelector('.ytp-live-badge, .ytp-live'),
-          document.querySelector(
-            '[aria-label*="AO VIVO"], [aria-label*="Live" i], [title*="AO VIVO"], [title*="Live" i]'
-          ),
-          document.querySelector('#chatframe, yt-live-chat-app, #chat'),
-          document.querySelector('yt-live-chat-renderer'),
-        ];
-
-        const isLive = liveIndicators.some((indicator) => indicator !== null);
-
-        console.log('🔍 Indicadores encontrados:', liveIndicators.filter((i) => i).length);
-
-        if (isLive) {
-          console.log('✅ Live detectada!');
-          this.isLive = true;
-          this.startAnalyzing();
-        } else {
-          console.log('❌ Não é uma live');
-          this.isLive = false;
-          this.stopAnalyzing();
-        }
-
-        this.updateAnalyzerUI();
-      }, 3000);
-    } else {
+  checkPage() {
+    const pageKey = this.getPageKey();
+    if (pageKey !== this.pageKey) {
+      this.pageKey = pageKey;
+      this.readyAt = Date.now() + 4000;
       this.isLive = false;
       this.stopAnalyzing();
       this.updateAnalyzerUI();
     }
+    if (Date.now() < this.readyAt) return;
+
+    const isPlayerPage = /^\/watch$|\/live(\/|$)/.test(window.location.pathname);
+    const isLive = isPlayerPage && document.querySelector('#chatframe') !== null;
+    const changed = isLive !== this.isLive;
+    this.isLive = isLive;
+
+    if (isLive) {
+      this.startAnalyzing();
+      this.observeComments();
+    } else if (changed) {
+      this.stopAnalyzing();
+    }
+    if (isLive || changed) this.updateAnalyzerUI();
   }
 
   createAnalyzerUI() {
@@ -521,6 +513,7 @@ class YouTubeLiveAnalyzer {
 
   clearData() {
     this.commentHistory.clear();
+    this.commentCount = 0;
     this.topicCounts.clear();
     this.updateAnalyzerUI();
   }
@@ -548,12 +541,10 @@ class YouTubeLiveAnalyzer {
       status.classList.add('is-idle');
     }
 
-    commentCount.textContent = this.commentHistory.size;
+    commentCount.textContent = this.commentCount;
     topicCount.textContent = this.topicCounts.size;
 
-    const sortedTopics = Array.from(this.topicCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 10);
+    const sortedTopics = this.rankedTopics();
 
     rankingList.textContent = '';
     if (sortedTopics.length === 0) {
@@ -585,7 +576,7 @@ class YouTubeLiveAnalyzer {
 
     chrome.runtime.sendMessage({
       action: 'updateBadge',
-      count: this.commentHistory.size,
+      count: this.commentCount,
       isLive: this.isLive && this.isAnalyzing,
     });
   }
@@ -595,70 +586,44 @@ class YouTubeLiveAnalyzer {
 
     this.isAnalyzing = true;
     this.commentHistory.clear();
+    this.commentCount = 0;
     this.topicCounts.clear();
     this.startTime = Date.now();
-
-    this.observeComments();
-
-    this.updateInterval = setInterval(() => {
-      this.updateAnalyzerUI();
-    }, 2000);
-
-    console.log('🔴 Iniciando análise da live...');
   }
 
   stopAnalyzing() {
     this.isAnalyzing = false;
+    this.container = null;
 
     if (this.observer) {
       this.observer.disconnect();
       this.observer = null;
     }
-
-    if (this.updateInterval) {
-      clearInterval(this.updateInterval);
-      this.updateInterval = null;
-    }
-
-    console.log('⏹️ Análise parada.');
   }
 
   observeComments() {
-    const trySetup = () => {
-      const container = this.findChatMessagesContainer();
-      if (!container) {
-        console.log('❌ Contêiner de mensagens não encontrado ainda, tentando novamente em 2s...');
-        setTimeout(trySetup, 2000);
-        return;
-      }
+    const container = this.findChatMessagesContainer();
+    if (!container || container === this.container) return;
 
-      if (this.observer) {
-        this.observer.disconnect();
-        this.observer = null;
-      }
+    this.observer?.disconnect();
+    this.container = container;
+    this.observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.addedNodes.forEach((node) => {
+          if (node.nodeType !== Node.ELEMENT_NODE) return;
 
-      this.observer = new MutationObserver((mutations) => {
-        mutations.forEach((mutation) => {
-          mutation.addedNodes.forEach((node) => {
-            if (node.nodeType !== Node.ELEMENT_NODE) return;
-
-            const candidates = this.collectMessageElements(node);
-            if (candidates.length === 0 && this.isCommentElement(node)) {
-              this.processNewComment(node);
-            } else {
-              candidates.forEach((el) => this.processNewComment(el));
-            }
-          });
+          const candidates = this.collectMessageElements(node);
+          if (candidates.length === 0 && this.isCommentElement(node)) {
+            this.processNewComment(node);
+          } else {
+            candidates.forEach((el) => this.processNewComment(el));
+          }
         });
       });
+    });
 
-      this.observer.observe(container, { childList: true, subtree: false });
-      console.log('👀 Observer configurado no container de mensagens:', container);
-
-      this.processExistingComments(container);
-    };
-
-    trySetup();
+    this.observer.observe(container, { childList: true, subtree: false });
+    this.processExistingComments(container);
   }
 
   findChatMessagesContainer() {
@@ -710,7 +675,6 @@ class YouTubeLiveAnalyzer {
       'yt-live-chat-paid-message-renderer',
       'yt-live-chat-paid-sticker-renderer',
       'yt-live-chat-membership-item-renderer',
-      'yt-live-chat-viewer-engagement-message-renderer',
     ].join(', ');
 
     return Array.from(root.querySelectorAll(selector));
@@ -723,7 +687,6 @@ class YouTubeLiveAnalyzer {
       t === 'YT-LIVE-CHAT-PAID-MESSAGE-RENDERER' ||
       t === 'YT-LIVE-CHAT-PAID-STICKER-RENDERER' ||
       t === 'YT-LIVE-CHAT-MEMBERSHIP-ITEM-RENDERER' ||
-      t === 'YT-LIVE-CHAT-VIEWER-ENGAGEMENT-MESSAGE-RENDERER' ||
       element.classList?.contains('yt-live-chat-text-message-renderer') ||
       element.id?.includes('message')
     );
@@ -735,11 +698,9 @@ class YouTubeLiveAnalyzer {
       'yt-live-chat-paid-message-renderer',
       'yt-live-chat-paid-sticker-renderer',
       'yt-live-chat-membership-item-renderer',
-      'yt-live-chat-viewer-engagement-message-renderer',
     ].join(', ');
 
     const messages = container.querySelectorAll(selector);
-    console.log(`📝 Processando ${messages.length} comentários existentes no container`);
     messages.forEach((message) => this.processNewComment(message));
   }
 
@@ -806,26 +767,29 @@ class YouTubeLiveAnalyzer {
 
   processNewComment(element) {
     const textContent = this.extractCommentText(element);
-    if (textContent && !this.commentHistory.has(textContent) && textContent.length > 1) {
-      this.commentHistory.add(textContent);
+    const key = (element.tagName?.startsWith('YT-LIVE-CHAT-') && element.id) || textContent;
+    if (textContent && !this.commentHistory.has(key) && textContent.length > 1) {
+      this.commentHistory.add(key);
+      if (this.commentHistory.size > this.maxCommentHistory) {
+        this.commentHistory.delete(this.commentHistory.values().next().value);
+      }
+      this.commentCount++;
       this.analyzeComment(textContent);
-      console.log('💬 Novo comentário:', textContent.substring(0, 50) + '...');
-
-      chrome.runtime.sendMessage({
-        action: 'logAnalysis',
-        data: {
-          comment: textContent,
-          totalComments: this.commentHistory.size,
-          totalTopics: this.topicCounts.size,
-        },
-      });
     }
   }
 
   analyzeComment(text) {
+    const topics = new Set();
+
+    const hashtags = text.match(/#[\p{L}\p{N}_]+/gu) ?? [];
+    const mentions = text.match(/@[\p{L}\p{N}_.-]+/gu) ?? [];
+    hashtags.forEach((tag) => topics.add(tag.toLowerCase()));
+    mentions.forEach((mention) => topics.add(mention.toLowerCase()));
+
     const normalized = text
+      .replace(/#[\p{L}\p{N}_]+|@[\p{L}\p{N}_.-]+/gu, ' ')
       .toLowerCase()
-      .replace(/[^\w\sáàâãéêíóôõúçñüß]/g, ' ')
+      .replace(/[^\p{L}\p{N}_\s]/gu, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -833,34 +797,26 @@ class YouTubeLiveAnalyzer {
       .split(' ')
       .filter((word) => word.length > 2 && !this.stopWords.has(word));
 
-    words.forEach((word) => {
-      if (word.length > 2) {
-        this.incrementTopic(word);
-      }
-    });
+    words.forEach((word) => topics.add(word));
 
     for (let i = 0; i < words.length - 1; i++) {
       const bigram = `${words[i]} ${words[i + 1]}`;
-      if (bigram.length > 5) {
-        this.incrementTopic(bigram);
+      if (words[i] !== words[i + 1] && bigram.length > 5) {
+        topics.add(bigram);
       }
     }
 
     for (let i = 0; i < words.length - 2; i++) {
       const trigram = `${words[i]} ${words[i + 1]} ${words[i + 2]}`;
-      if (trigram.length > 8) {
-        this.incrementTopic(trigram);
+      if (words[i] !== words[i + 1] && words[i + 1] !== words[i + 2] && trigram.length > 8) {
+        topics.add(trigram);
       }
     }
 
-    const hashtags = text.match(/#\w+/g);
-    if (hashtags) {
-      hashtags.forEach((tag) => this.incrementTopic(tag.toLowerCase()));
-    }
+    topics.forEach((topic) => this.incrementTopic(topic));
 
-    const mentions = text.match(/@\w+/g);
-    if (mentions) {
-      mentions.forEach((mention) => this.incrementTopic(mention.toLowerCase()));
+    if (this.topicCounts.size > this.maxTopics) {
+      this.pruneTopics();
     }
   }
 
@@ -869,6 +825,33 @@ class YouTubeLiveAnalyzer {
       const current = this.topicCounts.get(topic) || 0;
       this.topicCounts.set(topic, current + 1);
     }
+  }
+
+  pruneTopics() {
+    for (const [topic, count] of this.topicCounts) {
+      if (count === 1) this.topicCounts.delete(topic);
+    }
+  }
+
+  rankedTopics(limit = 10) {
+    const entries = Array.from(this.topicCounts.entries());
+    const hidden = new Set();
+
+    for (const [phrase, count] of entries) {
+      const words = phrase.split(' ');
+      for (let size = 1; size < words.length; size++) {
+        for (let start = 0; start + size <= words.length; start++) {
+          const part = words.slice(start, start + size).join(' ');
+          const partCount = this.topicCounts.get(part);
+          if (partCount !== undefined && count >= 0.8 * partCount) hidden.add(part);
+        }
+      }
+    }
+
+    return entries
+      .filter(([topic]) => !hidden.has(topic))
+      .sort((a, b) => b[1] - a[1] || b[0].split(' ').length - a[0].split(' ').length)
+      .slice(0, limit);
   }
 }
 

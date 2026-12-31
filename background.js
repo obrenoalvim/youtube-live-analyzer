@@ -20,18 +20,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     });
 
     chrome.action.setBadgeBackgroundColor({
+      tabId: sender.tab.id,
       color: request.isLive ? '#ff4444' : '#666666',
     });
   }
 
-  if (request.action === 'logAnalysis') {
-    console.log('📊 Análise:', request.data);
-  }
-
   sendResponse({ success: true });
-});
-
-// Limpa dados quando a aba é fechada
-chrome.tabs.onRemoved.addListener((tabId) => {
-  chrome.action.setBadgeText({ tabId: tabId, text: '' });
 });
