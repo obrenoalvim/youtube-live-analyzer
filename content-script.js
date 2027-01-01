@@ -704,6 +704,16 @@ class YouTubeLiveAnalyzer {
     messages.forEach((message) => this.processNewComment(message));
   }
 
+  cleanCommentText(text) {
+    return text
+      .replace(
+        /[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]/gu,
+        ''
+      )
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
   extractCommentText(element) {
     const aria = element.getAttribute && element.getAttribute('aria-label');
     if (aria && aria.trim()) {
@@ -722,19 +732,14 @@ class YouTubeLiveAnalyzer {
       }
     }
 
+    const message =
+      element.querySelector?.('#message') ?? element.shadowRoot?.querySelector('#message');
+    if (message || element.tagName?.startsWith('YT-LIVE-CHAT-')) {
+      return message ? this.cleanCommentText(message.textContent ?? '') : null;
+    }
+
     const strategies = [
-      () => element.querySelector?.('#message')?.textContent,
-      () => element.querySelector?.('yt-formatted-string#message')?.textContent,
       () => element.querySelector?.('span[dir="auto"]')?.textContent,
-      () => {
-        const sr = element.shadowRoot;
-        if (!sr) return null;
-        return (
-          sr.querySelector('#message')?.textContent ||
-          sr.querySelector('yt-formatted-string#message')?.textContent ||
-          null
-        );
-      },
       () => {
         const text = element.textContent?.trim();
         return text && text.length > 5 ? text : null;
@@ -745,14 +750,7 @@ class YouTubeLiveAnalyzer {
       try {
         const text = strategy();
         if (text && text.trim()) {
-          const cleanText = text
-            .trim()
-            .replace(
-              /[\u{1F600}-\u{1F64F}]|[\u{1F300}-\u{1F5FF}]|[\u{1F680}-\u{1F6FF}]|[\u{1F1E0}-\u{1F1FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]/gu,
-              ''
-            )
-            .replace(/\s+/g, ' ')
-            .trim();
+          const cleanText = this.cleanCommentText(text.trim());
           if (cleanText.length > 2) {
             return cleanText;
           }
@@ -766,16 +764,18 @@ class YouTubeLiveAnalyzer {
   }
 
   processNewComment(element) {
-    const textContent = this.extractCommentText(element);
-    const key = (element.tagName?.startsWith('YT-LIVE-CHAT-') && element.id) || textContent;
-    if (textContent && !this.commentHistory.has(key) && textContent.length > 1) {
-      this.commentHistory.add(key);
-      if (this.commentHistory.size > this.maxCommentHistory) {
-        this.commentHistory.delete(this.commentHistory.values().next().value);
-      }
-      this.commentCount++;
-      this.analyzeComment(textContent);
+    const text = this.extractCommentText(element) ?? '';
+    const id = element.tagName?.startsWith('YT-LIVE-CHAT-') ? element.id : '';
+    const key = id || text;
+    if (!key || this.commentHistory.has(key)) return;
+    if (!id && text.length < 2) return;
+
+    this.commentHistory.add(key);
+    if (this.commentHistory.size > this.maxCommentHistory) {
+      this.commentHistory.delete(this.commentHistory.values().next().value);
     }
+    this.commentCount++;
+    if (text) this.analyzeComment(text);
   }
 
   analyzeComment(text) {
@@ -793,9 +793,10 @@ class YouTubeLiveAnalyzer {
       .replace(/\s+/g, ' ')
       .trim();
 
+    const laughter = /^(?:k{2,}|[aeiou]?(rs|ha|he|hi|hue|ja)\1+[a-z]?)$/;
     const words = normalized
       .split(' ')
-      .filter((word) => word.length > 2 && !this.stopWords.has(word));
+      .filter((word) => word.length > 2 && !this.stopWords.has(word) && !laughter.test(word));
 
     words.forEach((word) => topics.add(word));
 

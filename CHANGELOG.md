@@ -30,6 +30,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Guarded `background.js`'s `updateBadge` handler against a missing `sender.tab`, which previously threw when a message arrived from a non-tab context.
 - Removed duplicate `isCommentElement`/`extractCommentText`/`processExistingComments` method definitions in `content-script.js` that silently shadowed the earlier ones.
 - Added `chrome.runtime.lastError` handling on `chrome.storage.local.set` calls instead of failing silently.
+- Author names no longer enter the ranking from emoji-only, very short or paid sticker messages, which still count as comments.
+- Laughter such as `kkkkkkkkk`, `hahahaha` or `rsrsrs` no longer enters the ranking.
 
 ### Changed
 - Replaced the whole-document `MutationObserver` used to detect SPA navigation with `yt-navigate-finish`/`popstate` listeners, avoiding an expensive full-body observer.
