@@ -142,6 +142,52 @@ test('the repeat memory keeps only the 5000 most recent comments and the counter
   assert.equal(analyzer.commentHistory.has('m0'), false);
 });
 
+function renderer(tagName, id, message, author = '12:30 PM Fulano Silva') {
+  return {
+    tagName,
+    id,
+    getAttribute: () => null,
+    querySelector: (selector) => {
+      if (selector === '#message') return message === undefined ? null : { textContent: message };
+      return { textContent: author };
+    },
+  };
+}
+
+test('an emoji-only or very short message counts as a comment without its author in the ranking', () => {
+  const { analyzer } = load('/watch?v=a', null);
+  const tag = 'YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER';
+  analyzer.processNewComment(renderer(tag, 'e1', '😀😀'));
+  analyzer.processNewComment(renderer(tag, 'e2', 'gg'));
+  assert.equal(analyzer.commentCount, 2);
+  assert.equal(analyzer.topicCounts.size, 0);
+});
+
+test('the same chat item id counts once', () => {
+  const { analyzer } = load('/watch?v=a', null);
+  for (const id of ['x', 'x'])
+    analyzer.processNewComment(renderer('YT-LIVE-CHAT-TEXT-MESSAGE-RENDERER', id, '😀'));
+  assert.equal(analyzer.commentCount, 1);
+});
+
+test('a paid sticker counts as a comment but its author name is not a topic', () => {
+  const { analyzer } = load('/watch?v=a', null);
+  analyzer.processNewComment(renderer('YT-LIVE-CHAT-PAID-STICKER-RENDERER', 'p1'));
+  assert.equal(analyzer.commentCount, 1);
+  assert.equal(analyzer.topicCounts.size, 0);
+});
+
+test('laughter is not a topic, but words that only look like it are', () => {
+  const { analyzer } = load('/watch?v=a', null);
+  analyzer.analyzeComment('kkkkkkkkk hahahahaha rsrsrsrsrs hehehehe');
+  assert.equal(analyzer.topicCounts.size, 0);
+  analyzer.analyzeComment('gol kkkkkkkkk');
+  assert.deepEqual([...analyzer.topicCounts.keys()], ['gol']);
+  analyzer.analyzeComment('harpa hino jajazinho haha2 haja');
+  for (const topic of ['harpa', 'hino', 'jajazinho', 'haha2', 'haja'])
+    assert.equal(analyzer.topicCounts.get(topic), 1);
+});
+
 test('topics with a single count are dropped once there are more than 20000', () => {
   const { analyzer } = load('/watch?v=a', null);
   analyzer.analyzeComment('jogo');
